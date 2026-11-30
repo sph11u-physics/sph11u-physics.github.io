@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Circuit Problem Solver</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#15181d">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Circuit Solver">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a patient lab partner — clear, exact, encouraging, textbook-faithful.
+   IDEA: the worked-example figure from the SPH3U textbook, but every label is a live answer box.
+   PICTURE: circuit (b) drawn large with colour-coded boxes beside every element.
+   COLOUR and TYPE: white page, black circuit ink; R brown, I blue, ΔV red, potential green, P purple. Space Grotesk + Atkinson Hyperlegible.
+   LAYOUT: title, controls, circuit full width, then status, hints and worked steps, then a laws card. */
+:root{color-scheme:light dark;
+ --bg:light-dark(#ffffff,#13161b);--panel:light-dark(#f3f5f8,#1c2027);--ink:light-dark(#15181d,#e9ecf1);--muted:light-dark(#5d6672,#9aa4b2);--line:light-dark(#d5dae1,#333a45);
+ --box:light-dark(#ffffff,#181c22);
+ --cR:light-dark(#8a5300,#e7ac57);--cI:light-dark(#1d5fd1,#86b4ff);--cV:light-dark(#c62828,#ff8f85);--cpot:light-dark(#11804a,#62d69a);--cP:light-dark(#7a3db8,#c9a1ff);
+ --ok:light-dark(#0f8a3c,#3fcf76);--bad:light-dark(#d9480f,#ff9a5c);--accent:light-dark(#15181d,#e9ecf1)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(18px,3vw,36px) max(4vw,14px)}
+.wrap{max-width:1320px;margin:0 auto}
+h1{font:700 clamp(28px,4vw,42px)/1.05 "Space Grotesk",sans-serif;margin:0 0 6px;text-wrap:balance}
+.sub{color:var(--muted);margin:0 0 16px;max-width:70ch}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+button{font:700 15px "Atkinson Hyperlegible",sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--ink)}button:focus-visible{outline:3px solid var(--cI);outline-offset:2px}
+button.pri{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+.seg{display:inline-flex;border:1.5px solid var(--line);border-radius:12px;padding:3px;gap:3px;background:var(--panel)}
+.seg button{border:0;background:transparent;min-height:38px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.sp{flex:1}
+.stagewrap{overflow-x:auto;border:1.5px solid var(--line);border-radius:14px;background:var(--box)}
+.stage{position:relative;min-width:1000px;aspect-ratio:1280/860;container-type:inline-size}
+.stage svg{position:absolute;inset:0;width:100%;height:100%}
+.wire{fill:none;stroke:var(--ink);stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+.q{position:absolute;display:flex;align-items:center;gap:.25em;border:1.6px solid var(--c);border-radius:.4em;background:var(--box);padding:0 .4em;color:var(--c);font-size:1.1cqw;line-height:1;cursor:text}
+.q .lb{font-weight:700;white-space:nowrap}.q .lb sub{font-size:.7em}
+.q .u{font-weight:700;opacity:.85}
+.q input{flex:1;width:100%;height:100%;border:0;background:transparent;font:700 1em "Atkinson Hyperlegible",sans-serif;color:var(--ink);text-align:right;padding:0;outline:none}
+.q:focus-within{box-shadow:0 0 0 .22em color-mix(in srgb,var(--c) 40%,transparent)}
+.q.gv{background:color-mix(in srgb,var(--c) 18%,var(--box));border-width:2.4px}
+.q.gv input{color:var(--c)}
+.q.rv{border-style:dashed}.q.rv input{font-style:italic;color:var(--muted)}
+.q.bad-in input{color:var(--bad);text-decoration:underline wavy}
+.q.sel{outline:2px solid var(--ink);outline-offset:2px}
+.bd{position:absolute;right:-.55em;top:-.6em;width:1.25em;height:1.25em;border-radius:50%;display:none;place-items:center;font-size:.85em;font-weight:700;color:#fff}
+.q.ok .bd{display:grid;background:var(--ok)}.q.ok .bd::after{content:"✓"}
+.q.bad .bd{display:grid;background:var(--bad)}.q.bad .bd::after{content:"✗"}
+.q.unk .bd{display:grid;background:var(--muted)}.q.unk .bd::after{content:"?"}
+.t-R{--c:var(--cR)}.t-I{--c:var(--cI)}.t-V{--c:var(--cV)}.t-pot{--c:var(--cpot)}.t-P{--c:var(--cP)}
+.grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;margin-top:14px}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border-radius:14px;padding:16px 18px}
+.card h2{font:700 19px "Space Grotesk",sans-serif;margin:0 0 8px}
+#status{font-weight:700;padding:12px 16px;border-radius:12px;margin-top:12px;border:1.5px solid var(--line)}
+#status.good{border-color:var(--ok)}#status.warn{border-color:var(--bad)}
+#info{min-height:88px}
+#info .nm{font-weight:700;font-size:17px}
+.sw{display:inline-block;width:.8em;height:.8em;border-radius:3px;background:var(--c);margin-right:6px;vertical-align:-1px}
+#hint{margin-top:8px;padding:8px 12px;border-left:4px solid var(--ink);background:var(--box);border-radius:6px;display:none}
+ol#steps{padding-left:1.6em;margin:8px 0 0}
+ol#steps li{margin:0 0 8px}
+.law{display:inline-block;font-size:13px;font-weight:700;padding:1px 8px;border-radius:99px;background:var(--box);border:1px solid var(--line);margin-right:6px;color:var(--muted)}
+.eqn{font-variant-numeric:tabular-nums;white-space:normal}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:10px 0 0;font-size:15px}
+.legend span{white-space:nowrap}
+.laws{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px 18px;font-size:15px}
+.laws b{display:block}
+.small{font-size:14px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="band"><div class="wrap">
+ <h1>Series–parallel circuit solver</h1>
+ <p class="sub">Grade 11 University Physics (SPH3U). Use the givens to work out the circuit with Ohm's law, Kirchhoff's laws and power, then check your answers in the boxes. Tap any box to type in it.</p>
+ <div class="bar">
+  <div class="seg" role="group" aria-label="Circuit">
+   <button id="cB" aria-pressed="true">Circuit (b)</button>
+   <button id="cC" aria-pressed="false">Circuit (c)</button>
+  </div>
+  <div class="seg" role="group" aria-label="Mode">
+   <button id="mSetup" aria-pressed="false">① Enter givens</button>
+   <button id="mSolve" aria-pressed="true">② Solve &amp; check</button>
+  </div>
+  <button id="bNew">New random problem</button>
+  <span class="sp"></span>
+  <button id="bCheck" class="pri">Check answers</button>
+  <button id="bReveal">Reveal all</button>
+  <button id="bClear">Clear answers</button>
+ </div>
+ <div class="stagewrap"><div class="stage" id="stage"></div></div>
+ <div class="legend" aria-label="Colour key">
+  <span><i class="sw t-R"></i>Resistance (Ω)</span>
+  <span><i class="sw t-I"></i>Current (A)</span>
+  <span><i class="sw t-V"></i>Potential difference across a resistor (V)</span>
+  <span><i class="sw t-pot"></i>Electric potential at a point (V)</span>
+  <span><i class="sw t-P"></i>Power (W)</span>
+  <span class="small">Shaded box = given · dashed = revealed</span>
+ </div>
+ <div id="status"></div>
+ <div class="grid">
+  <div class="card">
+   <h2>Worked solution</h2>
+   <div class="bar" style="margin:0">
+    <button id="bStep">Show next step</button><button id="bAll">Show all steps</button><button id="bHide">Hide steps</button>
+   </div>
+   <p id="givenLine" class="small" style="margin:8px 0 0"></p>
+   <ol id="steps"></ol>
+  </div>
+  <div class="card" id="info">
+   <h2>Selected box</h2>
+   <div id="infoBody" class="small">Tap a box on the circuit to see what it is, get a hint or reveal it.</div>
+   <div class="bar" style="margin:10px 0 0"><button id="bHint">Hint</button><button id="bOne">Reveal this box</button></div>
+   <div id="hint"></div>
+  </div>
+ </div>
+ <div class="card" style="margin-top:16px">
+  <h2>Laws you'll need</h2>
+  <div class="laws">
+   <div><b>Ohm's law</b>V = IR, &nbsp;I = V/R, &nbsp;R = V/I</div>
+   <div><b>Power</b>P = VI = I²R = V²/R</div>
+   <div><b>Series</b>Same current; R<sub>T</sub> = R₁ + R₂ + …</div>
+   <div><b>Parallel</b>Same V; 1/R<sub>T</sub> = 1/R<sub>a</sub> + 1/R<sub>b</sub></div>
+   <div><b>Kirchhoff's current law</b>Current into a junction = current out (I<sub>total</sub> = I₂ + I₄ at J₁)</div>
+   <div><b>Kirchhoff's voltage law</b>Around any loop, voltage gains = voltage drops (<span id="kvlEx"></span>)</div>
+   <div><b>Electric potential</b>The battery's − terminal is 0 V. Potential drops by V<sub>k</sub> across each resistor; a plain wire has one potential.</div>
+   <div><b>Checking</b>Answers within 1% count as correct. Give 3 significant digits.</div>
+  </div>
+ </div>
+</div></div>
+
+<script>
+{
+//SOLVER-START
+const SUBD='₀₁₂₃₄₅₆₇₈₉';const sub=n=>String(n).split('').map(d=>SUBD[d]).join('');
+const UNIT={R:'Ω',I:'A',V:'V',pot:'V',P:'W'};
+const M={};
+const def=(k,sym,name,t,lb)=>M[k]={sym,name,t,lb:lb||''};
+for(let k=1;k<=6;k++){const s=sub(k);
+ def('R'+k,'R'+s,'Resistance of R'+s,'R','R'+s);
+ def('I'+k,'I'+s,'Current through R'+s,'I','I'+s);
+ def('V'+k,'V'+s,'Potential difference (voltage drop) across R'+s,'V','V'+s);
+ def('P'+k,'P'+s,'Power used by R'+s,'P','P'+s);
+ def('in'+k,'V(R'+s+' in)','Electric potential where the current enters R'+s,'pot','●');
+ def('out'+k,'V(R'+s+' out)','Electric potential where the current leaves R'+s,'pot','●');}
+def('Vt','V_total','Total potential difference supplied by the battery','V','V<sub>total</sub>');
+def('It','I_total','Total current leaving the battery','I','I<sub>total</sub>');
+def('Rt','R_total','Equivalent (total) resistance of the whole circuit','R','R<sub>total</sub>');
+def('Pt','P_total','Total power delivered by the battery','P','P<sub>total</sub>');
+def('Rtop','R_top','Resistance of the top branch (R₂ + R₃)','R');
+def('Rbot','R_bottom','Resistance of the bottom branch (R₄ + R₅)','R');
+def('Rp','R_parallel','Equivalent resistance of the parallel section','R');
+def('Vp','V_parallel','Potential difference across the parallel section','V');
+def('R1p','(R₁ + R_parallel)','R₁ and the parallel section combined','R');
+def('Rp6','(R_parallel + R₆)','The parallel section and R₆ combined','R');
+def('R16','(R₁ + R₆)','R₁ and R₆ combined','R');
+def('V1p','(V₁ + V_parallel)','','V');def('Vp6','(V_parallel + V₆)','','V');def('V16','(V₁ + V₆)','','V');
+
+function fmt(v,sf=3){if(v===undefined||v===null||!isFinite(v))return '—';if(Math.abs(v)<1e-10)return '0';let s=v.toPrecision(sf);if(/e/.test(s))s=String(Number(s));return s}
+const nv=(v,k)=>{const x=v[k];return x<0?'('+fmt(x,4)+')':fmt(x,4)};
+const S=k=>M[k].sym;
+const expr=(list,f)=>list.map((t,i)=>(i?(t.s>0?' + ':' − '):(t.s>0?'':'−'))+f(t)).join('');
+
+function lin(lhs,terms,law){
+ terms=terms.map(t=>t[0]==='-'?{k:t.slice(1),s:-1}:{k:t,s:1});
+ EQ.push({keys:[lhs,...terms.map(t=>t.k)],law,
+  solve(v,x){let list;
+   if(x===lhs)list=terms;else{const st=terms.find(t=>t.k===x).s;
+    list=[{k:lhs,s:1},...terms.filter(t=>t.k!==x).map(t=>({k:t.k,s:-t.s}))].map(t=>({k:t.k,s:t.s*st})).sort((a,b)=>b.s-a.s);}
+   const r=list.reduce((a,t)=>a+t.s*v[t.k],0);
+   const single=list.length===1&&list[0].s>0;
+   return{v:r,f:S(x)+' = '+expr(list,t=>S(t.k)),n:single?null:expr(list,t=>nv(v,t.k))}},
+  res(v){const r=terms.reduce((a,t)=>a+t.s*v[t.k],0);const sc=Math.max(Math.abs(v[lhs]),...terms.map(t=>Math.abs(v[t.k])),1e-9);return Math.abs(v[lhs]-r)/sc}});}
+function prod(a,b,c,law){EQ.push({keys:[a,b,c],law,
+ solve(v,x){if(x===a)return{v:v[b]*v[c],f:`${S(a)} = ${S(b)} × ${S(c)}`,n:`${nv(v,b)} × ${nv(v,c)}`};
+  const o=x===b?c:b;if(!v[o])return null;return{v:v[a]/v[o],f:`${S(x)} = ${S(a)} ÷ ${S(o)}`,n:`${nv(v,a)} ÷ ${nv(v,o)}`}},
+ res(v){const p=v[b]*v[c];return Math.abs(v[a]-p)/Math.max(Math.abs(v[a]),Math.abs(p),1e-12)}})}
+function sq(P,I,R){EQ.push({keys:[P,I,R],law:'Power',
+ solve(v,x){if(x===P)return{v:v[I]*v[I]*v[R],f:`${S(P)} = ${S(I)}² × ${S(R)}`,n:`(${fmt(v[I],4)})² × ${nv(v,R)}`};
+  if(x===I){if(!(v[R]>0)||v[P]<0)return null;return{v:Math.sqrt(v[P]/v[R]),f:`${S(I)} = √(${S(P)} ÷ ${S(R)})`,n:`√(${nv(v,P)} ÷ ${nv(v,R)})`}}
+  if(!v[I])return null;return{v:v[P]/(v[I]*v[I]),f:`${S(R)} = ${S(P)} ÷ ${S(I)}²`,n:`${nv(v,P)} ÷ (${fmt(v[I],4)})²`}},
+ res(v){const p=v[I]*v[I]*v[R];return Math.abs(v[P]-p)/Math.max(Math.abs(v[P]),Math.abs(p),1e-12)}})}
+function sqv(P,V,R){EQ.push({keys:[P,V,R],law:'Power',
+ solve(v,x){if(x===P){if(!v[R])return null;return{v:v[V]*v[V]/v[R],f:`${S(P)} = ${S(V)}² ÷ ${S(R)}`,n:`(${fmt(v[V],4)})² ÷ ${nv(v,R)}`}}
+  if(x===V){if(v[P]*v[R]<0)return null;return{v:Math.sqrt(v[P]*v[R]),f:`${S(V)} = √(${S(P)} × ${S(R)})`,n:`√(${nv(v,P)} × ${nv(v,R)})`}}
+  if(!v[P])return null;return{v:v[V]*v[V]/v[P],f:`${S(R)} = ${S(V)}² ÷ ${S(P)}`,n:`(${fmt(v[V],4)})² ÷ ${nv(v,P)}`}},
+ res(v){if(!v[R])return 0;const p=v[V]*v[V]/v[R];return Math.abs(v[P]-p)/Math.max(Math.abs(v[P]),Math.abs(p),1e-12)}})}
+function par(Rp,Ra,Rb){EQ.push({keys:[Rp,Ra,Rb],law:'Parallel resistance',
+ solve(v,x){if(x===Rp){if(!(v[Ra]>0&&v[Rb]>0))return null;return{v:1/(1/v[Ra]+1/v[Rb]),f:`${S(Rp)} = (1/${S(Ra)} + 1/${S(Rb)})⁻¹`,n:`(1/${nv(v,Ra)} + 1/${nv(v,Rb)})⁻¹`}}
+  const o=x===Ra?Rb:Ra;const d=1/v[Rp]-1/v[o];if(!(d>0))return null;
+  return{v:1/d,f:`${S(x)} = (1/${S(Rp)} − 1/${S(o)})⁻¹`,n:`(1/${nv(v,Rp)} − 1/${nv(v,o)})⁻¹`}},
+ res(v){return Math.abs(1/v[Rp]-1/v[Ra]-1/v[Rb])*v[Rp]}})}
+const OHM="Ohm's law",KVL="Kirchhoff's voltage law",KCL="Kirchhoff's current law (junction J₁)",SER='Series: same current',WIRE='Same wire, same potential',SR='Series resistance';
+const PD=n=>'Potential drops across R'+sub(n);
+let EQ=[],BOXKEYS=[],TEMPL=[],ALLR=[],GROUND='out6',NR=6;
+function powerEqs(){prod('Pt','Vt','It','Power');sq('Pt','It','Rt');sqv('Pt','Vt','Rt');
+ for(let k=1;k<=NR;k++){prod('P'+k,'V'+k,'I'+k,'Power');sq('P'+k,'I'+k,'R'+k);sqv('P'+k,'V'+k,'R'+k)}
+ lin('Pt',ALLR.map(k=>'P'+k.slice(1)),'Energy conservation')}
+function build(cid){EQ=[];NR=cid==='b'?6:4;GROUND=cid==='b'?'out6':'out3';
+ ALLR=[];for(let k=1;k<=NR;k++)ALLR.push('R'+k);
+ BOXKEYS=[];for(let k=1;k<=NR;k++)BOXKEYS.push('R'+k,'I'+k,'V'+k,'P'+k,'in'+k,'out'+k);BOXKEYS.push('Vt','It','Rt','Pt');
+ if(cid==='b'){
+ lin('Rtop',['R2','R3'],SR);lin('Rbot',['R4','R5'],SR);par('Rp','Rtop','Rbot');
+ lin('Rt',['R1','Rp','R6'],SR);lin('R1p',['R1','Rp'],SR);lin('Rp6',['Rp','R6'],SR);lin('R16',['R1','R6'],SR);
+ prod('Vt','It','Rt',OHM);
+ lin('I1',['It'],SER);lin('I6',['It'],SER);lin('I3',['I2'],SER);lin('I5',['I4'],SER);
+ lin('It',['I2','I4'],KCL);
+ prod('Vp','It','Rp',OHM);prod('V1p','It','R1p',OHM);prod('Vp6','It','Rp6',OHM);prod('V16','It','R16',OHM);
+ prod('Vp','I2','Rtop',OHM);prod('Vp','I4','Rbot',OHM);
+ for(let k=1;k<=6;k++)prod('V'+k,'I'+k,'R'+k,OHM);
+ lin('Vt',['V1','Vp','V6'],KVL);lin('Vp',['V2','V3'],KVL+' (top branch)');lin('Vp',['V4','V5'],KVL+' (bottom branch)');
+ lin('V1p',['V1','Vp'],KVL);lin('Vp6',['Vp','V6'],KVL);lin('V16',['V1','V6'],KVL);
+ lin('in1',['Vt'],'Battery + terminal');
+ lin('out1',['in1','-V1'],PD(1));lin('in2',['out1'],WIRE);lin('in4',['out1'],WIRE);
+ lin('out2',['in2','-V2'],PD(2));lin('in3',['out2'],WIRE);lin('out3',['in3','-V3'],PD(3));
+ lin('out4',['in4','-V4'],PD(4));lin('in5',['out4'],WIRE);lin('out5',['in5','-V5'],PD(5));
+ lin('in6',['out3'],WIRE);lin('in6',['out5'],WIRE);lin('out6',['in6','-V6'],PD(6));
+ lin('Vp',['out1','-in6'],'Potential difference between J₁ and J₂');lin('Vp6',['out1','-out6'],'Potential difference');lin('V1p',['in1','-in6'],'Potential difference');
+ powerEqs();
+ TEMPL=[
+ {d:'all six resistances and V_total',g:[...ALLR,'Vt']},
+ {d:'all six resistances and I_total',g:[...ALLR,'It']},
+ {d:'R₁ to R₅, V_total and V₆ — find R₆ too',g:['R1','R2','R3','R4','R5','Vt','V6']},
+ {d:'R₂ to R₆, V_total and I₂ — find R₁ too',g:['R2','R3','R4','R5','R6','Vt','I2']},
+ {d:'all six resistances and P_total',g:[...ALLR,'Pt']},
+ {d:'R₁, R₂, R₃, R₄, R₆, I_total and I₄ — find R₅ too',g:['R1','R2','R3','R4','R6','It','I4']},
+ {d:'all six resistances and the potential after R₁',g:[...ALLR,'out1']},
+ {d:'R₁, R₂, R₄, R₆, V_total, I₁ and I₂ — find R₃ and R₅ too',g:['R1','R2','R4','R6','Vt','I1','I2']},
+ {d:'R₁ to R₅, V_total and I_total — find R₆ too',g:['R1','R2','R3','R4','R5','Vt','It']},
+ {d:'all six resistances and the power in R₂',g:[...ALLR,'P2']},
+ {d:'all six resistances and V₃',g:[...ALLR,'V3']},
+ {d:'R₁ to R₅, V_total and the potential after R₁ — find R₆ too',g:['R1','R2','R3','R4','R5','Vt','out1']}];
+ }else{
+ lin('Rtop',['R2','R3'],SR);par('Rp','Rtop','R4');lin('Rt',['R1','Rp'],SR);
+ prod('Vt','It','Rt',OHM);
+ lin('I1',['It'],SER);lin('I3',['I2'],SER);lin('It',['I2','I4'],KCL);
+ prod('Vp','It','Rp',OHM);prod('Vp','I2','Rtop',OHM);
+ for(let k=1;k<=4;k++)prod('V'+k,'I'+k,'R'+k,OHM);
+ lin('Vt',['V1','Vp'],KVL);lin('Vp',['V2','V3'],KVL+' (top branch)');lin('Vp',['V4'],KVL+' (bottom branch)');
+ lin('in1',['Vt'],'Battery + terminal');
+ lin('out1',['in1','-V1'],PD(1));lin('in2',['out1'],WIRE);lin('in4',['out1'],WIRE);
+ lin('out2',['in2','-V2'],PD(2));lin('in3',['out2'],WIRE);lin('out3',['in3','-V3'],PD(3));
+ lin('out4',['in4','-V4'],PD(4));lin('out4',['out3'],WIRE);
+ lin('Vp',['out1','-out3'],'Potential difference between J₁ and J₂');
+ powerEqs();
+ TEMPL=[
+ {d:'all four resistances and V_total',g:[...ALLR,'Vt']},
+ {d:'all four resistances and I_total',g:[...ALLR,'It']},
+ {d:'R₂, R₃, R₄, V_total and I₁ — find R₁ too',g:['R2','R3','R4','Vt','I1']},
+ {d:'all four resistances and P_total',g:[...ALLR,'Pt']},
+ {d:'R₁, R₂, R₄, I_total and I₂ — find R₃ too',g:['R1','R2','R4','It','I2']},
+ {d:'all four resistances and the potential after R₁',g:[...ALLR,'out1']},
+ {d:'all four resistances and the power in R₂',g:[...ALLR,'P2']},
+ {d:'R₁, R₂, R₃, V_total and I_total — find R₄ too',g:['R1','R2','R3','Vt','It']},
+ {d:'all four resistances and V₃',g:[...ALLR,'V3']},
+ {d:'R₁, R₃, R₄, V_total and V₄ — find R₂ too',g:['R1','R3','R4','Vt','V4']}];
+ }}
+function solve(given){
+ const v=Object.assign({},given);v[GROUND]=0;const steps=[];
+ let go=true;
+ while(go){go=false;
+  for(const e of EQ){const un=e.keys.filter(k=>!(k in v));
+   if(un.length!==1)continue;const r=e.solve(v,un[0]);
+   if(!r||!isFinite(r.v))continue;v[un[0]]=r.v;steps.push({k:un[0],law:e.law,f:r.f,n:r.n,dep:e.keys.filter(q=>q!==un[0])});go=true;break}}
+ const need=new Set(BOXKEYS);for(let i=steps.length-1;i>=0;i--)if(need.has(steps[i].k))steps[i].dep.forEach(q=>need.add(q));
+ const conflicts=[];
+ for(const e of EQ){if(e.keys.every(k=>k in v)&&e.res(v)>0.02)conflicts.push(e)}
+ const neg=BOXKEYS.filter(k=>k in v&&M[k].t==='R'&&v[k]<=0);
+ return{v,steps:steps.filter(x=>need.has(x.k)),conflicts,neg,missing:BOXKEYS.filter(k=>!(k in v))}}
+const RV=[5,8,10,12,15,18,20,22,25,30,33,40,47,50,60,68,75,82,100];
+const round3=x=>Number(x.toPrecision(3));
+function makeProblem(ti,rand=Math.random){
+ const pick=a=>a[Math.floor(rand()*a.length)];
+ const base={};ALLR.forEach(k=>base[k]=pick(RV));base.Vt=pick([6,9,12,18,24]);
+ const full=solve(base).v;const g={};
+ for(const k of TEMPL[ti].g)g[k]=round3(full[k]);return g}
+//SOLVER-END
+
+const W=1280;
+const CIRC={
+ b:{H:860,desc:'Circuit (b): battery, R1 in series, then R2+R3 in parallel with R4+R5, then R6 in series',
+  RES:[{k:1,x0:340,x1:480,y:260},{k:2,x0:680,x1:820,y:120},{k:3,x0:920,x1:1060,y:120},{k:4,x0:680,x1:820,y:400},{k:5,x0:920,x1:1060,y:400},{k:6,x0:640,x1:780,y:720,rev:true}],
+  wire:'M230,446 V260 H340 M480,260 H600 M600,120 V400 M600,120 H680 M820,120 H920 M1060,120 H1130 M600,400 H680 M820,400 H920 M1060,400 H1130 M1130,120 V400 M1130,260 H1210 V720 H780 M640,720 H230 V482',
+  arrows:[[230,350,'up'],[545,260,'right'],[640,120,'right'],[640,400,'right'],[1172,260,'right'],[1210,560,'down'],[960,720,'left'],[430,720,'left']],ct:430,
+  def:{R1:10,R2:20,R3:30,R4:15,R5:25,R6:12,Vt:12}},
+ c:{H:680,desc:'Circuit (c): battery, R1 in series, then R2+R3 in parallel with R4',
+  RES:[{k:1,x0:340,x1:480,y:260},{k:2,x0:680,x1:820,y:120},{k:3,x0:920,x1:1060,y:120},{k:4,x0:800,x1:940,y:400}],
+  wire:'M230,446 V260 H340 M480,260 H600 M600,120 V400 M600,120 H680 M820,120 H920 M1060,120 H1130 M600,400 H800 M940,400 H1130 M1130,120 V400 M1130,260 H1210 V600 H230 V482',
+  arrows:[[230,350,'up'],[545,260,'right'],[640,120,'right'],[680,400,'right'],[1172,260,'right'],[1210,450,'down'],[720,600,'left']],ct:300,
+  def:{R1:10,R2:20,R3:30,R4:25,Vt:12}}};
+let BOX=[],H=860;
+function zig(x0,x1,y){const L=16,sp=x1-x0-2*L;let p=`M${x0},${y} H${x0+L}`;
+ for(let i=0;i<6;i++)p+=` L${x0+L+sp*(2*i+1)/12},${y+(i%2?12:-12)}`;return p+` L${x1-L},${y} H${x1}`}
+function arrow(x,y,d){const P={up:[[0,-9],[-7,6],[7,6]],down:[[0,9],[-7,-6],[7,-6]],right:[[9,0],[-6,-7],[-6,7]],left:[[-9,0],[6,-7],[6,7]]}[d];
+ return `<polygon fill="var(--ink)" points="${P.map(([a,b])=>(x+a)+','+(y+b)).join(' ')}"/>`}
+const stage=document.getElementById('stage');
+function drawStage(cid){const C=CIRC[cid];H=C.H;BOX=[];
+ C.RES.forEach(r=>{const m=(r.x0+r.x1)/2,xi=r.rev?r.x1:r.x0,xo=r.rev?r.x0:r.x1;
+  BOX.push({k:'R'+r.k,cx:m,cy:r.y-78,w:126},{k:'in'+r.k,cx:xi,cy:r.y-34,w:86},{k:'out'+r.k,cx:xo,cy:r.y-34,w:86},
+   {k:'V'+r.k,cx:m,cy:r.y+36,w:126},{k:'I'+r.k,cx:m,cy:r.y+72,w:126},{k:'P'+r.k,cx:m,cy:r.y+108,w:126})});
+ [['Vt',340],['It',382],['Rt',424],['Pt',466]].forEach(([k,y])=>BOX.push({k,cx:108,cy:y,w:168}));
+ let svg=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${C.desc}"><path class="wire" d="${C.wire}"/>`;
+ C.RES.forEach(r=>{svg+=`<path class="wire" d="${zig(r.x0,r.x1,r.y)}"/><circle cx="${r.x0}" cy="${r.y}" r="4.5" fill="var(--ink)"/><circle cx="${r.x1}" cy="${r.y}" r="4.5" fill="var(--ink)"/>`;
+  [r.x0,r.x1].forEach(x=>svg+=`<line x1="${x}" y1="${r.y-19}" x2="${x}" y2="${r.y-7}" stroke="var(--cpot)" stroke-width="2" stroke-dasharray="3 3"/>`)});
+ svg+=`<line x1="196" y1="446" x2="264" y2="446" stroke="var(--ink)" stroke-width="3.5"/><line x1="214" y1="458" x2="246" y2="458" stroke="var(--ink)" stroke-width="6"/><line x1="196" y1="470" x2="264" y2="470" stroke="var(--ink)" stroke-width="3.5"/><line x1="214" y1="482" x2="246" y2="482" stroke="var(--ink)" stroke-width="6"/>`;
+ svg+=`<text x="276" y="440" font-size="26" font-weight="700" fill="var(--ink)">+</text><text x="276" y="506" font-size="28" font-weight="700" fill="var(--ink)">−</text>`;
+ svg+=`<text x="248" y="548" font-size="14" fill="var(--muted)">− terminal = 0 V</text><text x="248" y="566" font-size="14" fill="var(--muted)">(reference point)</text>`;
+ svg+=`<text x="108" y="306" font-size="15" font-weight="700" text-anchor="middle" fill="var(--muted)">Battery / totals</text>`;
+ svg+=`<circle cx="600" cy="260" r="6.5" fill="var(--ink)"/><circle cx="1130" cy="260" r="6.5" fill="var(--ink)"/><text x="612" y="286" font-size="17" font-weight="700" fill="var(--muted)">J₁</text><text x="1098" y="286" font-size="17" font-weight="700" fill="var(--muted)">J₂</text>`;
+ svg+=C.arrows.map(a=>arrow(...a)).join('');
+ svg+=`<text x="1224" y="${C.ct}" font-size="14" fill="var(--muted)" transform="rotate(90 1224 ${C.ct})">conventional current</text></svg>`;
+ stage.style.aspectRatio=W+'/'+H;
+ stage.innerHTML=svg+BOX.map(b=>{const m=M[b.k],h=30;
+  return `<div class="q t-${m.t}" id="b-${b.k}" title="${m.name}" style="left:${(b.cx-b.w/2)/W*100}%;top:${(b.cy-h/2)/H*100}%;width:${b.w/W*100}%;height:${h/H*100}%">${m.lb?`<span class="lb">${m.lb}</span>`:''}<input data-k="${b.k}" inputmode="decimal" autocomplete="off" aria-label="${m.name} (${UNIT[m.t]})"><span class="u">${UNIT[m.t]}</span><span class="bd"></span></div>`}).join('')}
+const el=k=>document.getElementById('b-'+k);
+const inp=k=>el(k).querySelector('input');
+
+let cid='b',mode='solve',given={},givenStr={},answers={},revealed=new Set(),checks={},sol=null,shown=-1,sel=null,tLast=-1,probDesc='';
+function setCircuit(c){cid=c;build(c);drawStage(c);given=Object.assign({},CIRC[c].def);givenStr={};probDesc=TEMPL[0].d;tLast=0;
+ answers={};revealed.clear();checks={};shown=-1;sel=null;mode='solve';
+ document.getElementById('cB').setAttribute('aria-pressed',c==='b');document.getElementById('cC').setAttribute('aria-pressed',c==='c');
+ document.getElementById('kvlEx').textContent=c==='b'?'V_total = V₁ + V_parallel + V₆':'V_total = V₁ + V_parallel';
+ document.getElementById('infoBody').textContent='Tap a box on the circuit to see what it is, get a hint or reveal it.';document.getElementById('hint').style.display='none';
+ recompute();render()}
+
+const parse=s=>{s=String(s).trim().replace(',','.');if(s==='')return null;const x=parseFloat(s);return isFinite(x)?x:NaN};
+
+function recompute(){sol=solve(given)}
+function render(){
+ document.getElementById('mSetup').setAttribute('aria-pressed',mode==='setup');
+ document.getElementById('mSolve').setAttribute('aria-pressed',mode==='solve');
+ for(const b of BOX){const k=b.k,e=el(k),i=inp(k),isG=k in given||k===GROUND;
+  e.classList.toggle('gv',isG);e.classList.toggle('rv',revealed.has(k)&&!isG);
+  ['ok','bad','unk'].forEach(c=>e.classList.toggle(c,checks[k]===c&&!isG));
+  e.classList.remove('bad-in');
+  i.readOnly=k===GROUND||(mode==='solve'&&isG);
+  if(k===GROUND)i.value='0';
+  else if(isG)i.value=mode==='setup'?(givenStr[k]??fmt(given[k])):fmt(given[k]);
+  else if(mode==='setup')i.value='';
+  else if(revealed.has(k))i.value=fmt(sol.v[k]);
+  else i.value=answers[k]||''}
+ status();steps();info()}
+function status(){const s=document.getElementById('status');const n=BOXKEYS.length-1;const miss=sol.missing.length;let t,c='';
+ if(sol.conflicts.length||sol.neg.length){c='warn';t='These givens disagree with each other'+(sol.conflicts.length?` (${sol.conflicts[0].law})`:' (a resistance comes out zero or negative)')+'. Check the values you entered.'}
+ else if(Object.keys(given).length===0){c='warn';t='No givens yet. Choose ① Enter givens and type the known values into the boxes, or press New random problem.'}
+ else if(miss){c='warn';t=`Not enough information yet: ${miss} of ${n} quantities can't be worked out. Add another given${mode==='solve'?' in ① Enter givens':''}.`}
+ else{c='good';t=mode==='setup'?'✓ Enough information — every quantity can be found. Switch to ② Solve & check.':`Problem: given ${probDesc||'the shaded boxes'}. Find everything else.`;
+  if(mode==='solve'){const vals=Object.values(checks);if(vals.length){const ok=vals.filter(x=>x==='ok').length;t+=` Checked ${vals.length}: ${ok} correct, ${vals.length-ok} to fix.`}}}
+ s.className=c;s.textContent=t}
+function steps(){const ol=document.getElementById('steps');
+ document.getElementById('givenLine').textContent='Given: '+(Object.keys(given).map(k=>`${S(k)} = ${fmt(given[k])} ${UNIT[M[k].t]}`).join(', ')||'nothing yet')+'. Reference: battery − terminal = 0 V.';
+ if(shown<0){ol.innerHTML='';return}
+ ol.innerHTML=sol.steps.slice(0,shown+1).map(s=>{const u=UNIT[M[s.k].t];
+  return `<li><span class="law">${s.law}</span><span class="eqn">${s.f}${s.n?' = '+s.n:''} = <b>${fmt(sol.v[s.k],4)} ${u}</b></span></li>`}).join('')}
+function info(){const b=document.getElementById('infoBody'),h=document.getElementById('hint');
+ if(!sel){h.style.display='none';return}
+ const m=M[sel];b.innerHTML=`<div class="nm t-${m.t}"><i class="sw"></i>${m.sym} (${UNIT[m.t]})</div><div>${m.name}.</div>`}
+function check(k){const a=parse(answers[k]??"");if(a===null||k in given||revealed.has(k)){delete checks[k];return}
+ const t=sol.v[k];if(t===undefined){checks[k]='unk';return}if(isNaN(a)){checks[k]='bad';return}
+ const sc={R:sol.v.Rt,I:sol.v.It,V:sol.v.Vt,pot:sol.v.Vt,P:sol.v.Pt}[M[k].t]||1;
+ checks[k]=Math.abs(a-t)<=0.01*Math.abs(t)+0.002*Math.abs(sc)?'ok':'bad'}
+
+stage.addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;const s=e.target.value;
+ if(mode==='setup'){const x=parse(s);if(x===null){delete given[k];delete givenStr[k]}else if(isNaN(x)){el(k).classList.add('bad-in');return}else{given[k]=x;givenStr[k]=s}
+  probDesc='';recompute();el(k).classList.toggle('gv',k in given);el(k).classList.remove('bad-in');status();steps()}
+ else{answers[k]=s;delete checks[k];revealed.delete(k);el(k).classList.remove('ok','bad','unk','rv');status()}});
+stage.addEventListener('focusin',e=>{const k=e.target.dataset.k;if(!k)return;if(sel)el(sel).classList.remove('sel');sel=k;el(k).classList.add('sel');document.getElementById('hint').style.display='none';info()});
+stage.addEventListener('keydown',e=>{if(e.key!=='Enter')return;const k=e.target.dataset.k;if(mode==='solve'&&k){check(k);render()}else e.target.blur()});
+const on=(id,f)=>document.getElementById(id).addEventListener('click',f);
+on('mSetup',()=>{mode='setup';answers={};revealed.clear();checks={};shown=-1;render()});
+on('mSolve',()=>{mode='solve';render()});
+on('bNew',()=>{let t;do t=Math.floor(Math.random()*TEMPL.length);while(t===tLast);tLast=t;
+ given=makeProblem(t);givenStr={};probDesc=TEMPL[t].d;answers={};revealed.clear();checks={};shown=-1;mode='solve';recompute();render()});
+on('bCheck',()=>{if(mode!=='solve'){mode='solve'}for(const k of BOXKEYS)check(k);render();
+ if(!Object.keys(checks).length){document.getElementById('status').textContent='Type some answers into the empty boxes first, then press Check.'}});
+on('bReveal',()=>{if(mode!=='solve')mode='solve';BOXKEYS.forEach(k=>{if(!(k in given)&&k in sol.v){revealed.add(k);delete checks[k]}});render()});
+on('bClear',()=>{answers={};revealed.clear();checks={};render()});
+on('bStep',()=>{shown=Math.min(shown+1,sol.steps.length-1);steps()});
+on('bAll',()=>{shown=sol.steps.length-1;steps()});
+on('bHide',()=>{shown=-1;steps()});
+on('bHint',()=>{const h=document.getElementById('hint');if(!sel){h.style.display='block';h.textContent='Tap a box on the circuit first.';return}
+ let t;if(sel in given||sel===GROUND)t='This one is given.';else{const s=sol.steps.find(x=>x.k===sel);t=s?`${s.law}:  ${s.f}`:"This can't be worked out from the current givens."}
+ h.style.display='block';h.textContent=t});
+on('bOne',()=>{if(!sel||sel in given||!(sel in sol.v))return;if(mode!=='solve')mode='solve';revealed.add(sel);delete checks[sel];render()});
+
+on('cB',()=>{setCircuit('b');try{history.replaceState(null,'','#circuit-b')}catch(e){}});
+on('cC',()=>{setCircuit('c');try{history.replaceState(null,'','#circuit-c')}catch(e){}});
+const fromHash=()=>setCircuit(location.hash==='#circuit-c'?'c':'b');
+addEventListener('hashchange',fromHash);fromHash();
+}
+</script>
+<script>
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+</script>
+</body>
+</html>
